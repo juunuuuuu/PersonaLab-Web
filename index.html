@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PersonaLab</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,"Malgun Gothic",sans-serif;color:#47333f;background:#fdf8fa}
+*{box-sizing:border-box}body{margin:0}main{max-width:760px;margin:24px auto;padding:0 14px}h1{font-size:23px;margin:0 0 16px}button,input{font:inherit}
+button{border:0;background:#bd648e;color:#fff;border-radius:12px;padding:12px 18px;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+.panel{padding:16px;background:#fff;border:1px solid #efdce6;border-radius:18px;margin-bottom:12px}
+label{display:block;font-size:13px;margin:8px 0 5px;color:#795b6c}input{width:100%;min-width:0;border:1px solid #ead7e0;border-radius:12px;padding:12px;color:#47333f;background:white}
+input:focus{outline:2px solid #e6a8c6;outline-offset:1px}.muted{font-size:12px;color:#916f82;line-height:1.5}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;background:white;border-bottom:1px solid #efdce6}
+.top strong{font-size:17px}.top small{display:block;color:#a16d88;margin-top:3px}.actions{display:flex;gap:8px;align-items:center}.actions button{background:#f6e6ef;color:#945475;padding:7px 10px;font-size:12px}
+.chat{border:1px solid #efdce6;border-radius:18px;overflow:hidden;background:#fceef5}
+#thread{height:min(56vh,560px);min-height:240px;overflow-y:auto;padding:18px 14px;display:flex;flex-direction:column;gap:14px}
+.line{display:flex;flex-direction:column;align-items:flex-start;max-width:88%}.line.out{align-self:flex-end;align-items:flex-end}.name{font-size:11px;color:#9e7289;margin-bottom:4px}.bubble{background:#fff;border-radius:3px 15px 15px 15px;padding:10px 13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.out .bubble{background:#f5b7d2;border-radius:15px 3px 15px 15px}.thought{font-size:12px;color:#946780;background:#ffffff80;border:1px solid #f0dce8;border-radius:10px;padding:6px 10px;margin-top:5px;white-space:pre-wrap}.time{font-size:10px;color:#9e7289;margin-top:4px}
+form{display:flex;gap:8px;padding:12px;background:white}.error{color:#a34260;font-size:13px;padding:0 12px}.hidden,[hidden]{display:none!important}
+@media(max-width:520px){main{margin:12px auto}#thread{height:52dvh}.actions{gap:5px}.actions button{padding:7px}form button{padding:12px}}
+</style>
+</head>
+<body><main>
+<h1>PersonaLab</h1>
+<section class="panel" id="connect">
+<strong>서버 연결</strong>
+<div id="urlrow" hidden><label for="url">AI 서버 주소 (HTTPS)</label><input id="url" type="url" placeholder="https://example.trycloudflare.com" autocomplete="off"></div>
+<label for="code">초대 접속 코드</label><input id="code" type="password" autocomplete="off" placeholder="서버 관리자에게 받은 코드">
+<p class="muted">대화는 연결한 AI 서버에서 처리됩니다. 테스트용이며 개인 정보나 민감한 내용은 입력하지 마세요. 이 페이지는 대화를 저장하지 않습니다.</p>
+<button id="join">대화 시작</button><p class="error" id="connectError" role="alert"></p>
+</section>
+<section id="chat" class="chat" hidden>
+<div class="top"><div><strong>고토 히토리</strong><small id="status">대화 가능</small></div><div class="actions"><button id="toggle">속마음 숨기기</button><button id="clear">초기화</button><button id="leave">연결 종료</button></div></div>
+<div id="thread" role="log" aria-live="polite"></div>
+<form id="form"><input id="message" maxlength="400" placeholder="고토 히토리에게 말을 걸어보세요" autocomplete="off" required><button id="send">전송</button></form>
+<p class="error" id="err" role="alert" hidden></p>
+</section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const pages=location.hostname==="juunuuuuu.github.io";
+$("urlrow").hidden=!pages;
+let endpoint="",token="",history=[],busy=false,showThought=true;
+const err=(id,s)=>{$(id).textContent=s;$(id).hidden=!s;};
+function node(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
+function append(side,text,thought=""){
+ const line=node("div","line "+side,"");line.append(node("span","name",side==="out"?"나":"고토 히토리"),node("div","bubble",text));
+ if(thought){const th=node("div","thought","("+thought+")");th.hidden=!showThought;line.append(th);}
+ line.append(node("span","time",new Date().toLocaleTimeString("ko-KR",{hour:"numeric",minute:"2-digit"})));
+ $("thread").append(line);$("thread").scrollTop=$("thread").scrollHeight;return line;
+}
+$("join").onclick=()=>{
+ try{
+  const base=pages?new URL($("url").value.trim()):new URL(location.origin);
+  if(pages&&(base.protocol!=="https:"||base.username||base.password||base.pathname!=="/"||base.search||base.hash))throw Error("HTTPS 서버 주소만 입력하세요.");
+  if(!$("code").value.trim())throw Error("접속 코드를 입력하세요.");
+  endpoint=base.origin+"/api/chat";token=$("code").value.trim();$("code").value="";
+  $("connect").hidden=true;$("chat").hidden=false;err("connectError","");$("message").focus();
+ }catch(e){err("connectError",e.message);}
+};
+$("code").addEventListener("keydown",e=>{if(e.key==="Enter")$("join").click();});
+$("clear").onclick=()=>{if(busy)return;history=[];$("thread").replaceChildren();err("err","");$("message").focus();};
+$("leave").onclick=()=>{if(busy)return;history=[];token="";endpoint="";$("thread").replaceChildren();$("chat").hidden=true;$("connect").hidden=false;};
+$("toggle").onclick=()=>{showThought=!showThought;document.querySelectorAll(".thought").forEach(e=>e.hidden=!showThought);$("toggle").textContent=showThought?"속마음 숨기기":"속마음 표시";};
+$("form").onsubmit=async e=>{
+ e.preventDefault();if(busy)return;
+ const msg=$("message").value.trim();if(!msg)return;
+ busy=true;$("send").disabled=true;$("clear").disabled=true;$("leave").disabled=true;$("message").value="";err("err","");
+ const outgoing=append("out",msg);const pending=append("in","메시지 작성 중...");$("status").textContent="메시지 작성 중...";
+ try{
+  const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({message:msg,history:history.slice(-6)}),cache:"no-store",credentials:"omit"});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:"서버에 연결하지 못했습니다. ("+res.status+")");
+  if(typeof data.speech!=="string"||!data.speech)throw Error("응답 형식 오류");
+  pending.remove();append("in",data.speech,data.thought||"");
+  history.push({user:msg,speech:data.speech.slice(0,800),thought:(data.thought||"").slice(0,400)});history=history.slice(-6);
+ }catch(e){pending.remove();outgoing.remove();if(!$("message").value)$("message").value=msg;err("err",e.message||"연결 오류");}
+ finally{busy=false;$("send").disabled=false;$("clear").disabled=false;$("leave").disabled=false;$("status").textContent="대화 가능";$("message").focus();}
+};
+</script></body></html>
