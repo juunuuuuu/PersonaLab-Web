@@ -18,63 +18,66 @@ input:focus{outline:2px solid #e6a8c6;outline-offset:1px}.muted{font-size:12px;c
 .line{display:flex;flex-direction:column;align-items:flex-start;max-width:88%}.line.out{align-self:flex-end;align-items:flex-end}.name{font-size:11px;color:#9e7289;margin-bottom:4px}.bubble{background:#fff;border-radius:3px 15px 15px 15px;padding:10px 13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.out .bubble{background:#f5b7d2;border-radius:15px 3px 15px 15px}.thought{font-size:12px;color:#946780;background:#ffffff80;border:1px solid #f0dce8;border-radius:10px;padding:6px 10px;margin-top:5px;white-space:pre-wrap}.time{font-size:10px;color:#9e7289;margin-top:4px}
 form{display:flex;gap:8px;padding:12px;background:white}.error{color:#a34260;font-size:13px;padding:0 12px}.hidden,[hidden]{display:none!important}
 @media(max-width:520px){main{margin:12px auto}#thread{height:52dvh}.actions{gap:5px}.actions button{padding:7px}form button{padding:12px}}
+main{max-width:1120px}.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px}.workspace.no-image{grid-template-columns:1fr}.portrait{align-self:start}.portrait strong{display:block;margin-bottom:12px}.portrait img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px}.portrait p{margin:4px 0}.avatar{height:34px;width:34px;object-fit:cover;border-radius:8px;margin-bottom:4px}.line.in .avatar{align-self:flex-start}.chat{min-width:0}.notice{margin-top:12px}.actions{flex-wrap:wrap}
+@media(max-width:700px){.workspace{grid-template-columns:1fr}.portrait img{max-height:240px}.portrait{margin-bottom:0}}
 </style>
 </head>
 <body><main>
 <h1>PersonaLab</h1>
-<section class="panel" id="connect">
-<strong>서버 연결</strong>
-<div id="urlrow" hidden><label for="url">AI 서버 주소 (HTTPS)</label><input id="url" type="url" placeholder="https://example.trycloudflare.com" autocomplete="off"></div>
-<label for="code">초대 접속 코드</label><input id="code" type="password" autocomplete="off" placeholder="서버 관리자에게 받은 코드">
-<p class="muted">대화는 연결한 AI 서버에서 처리됩니다. 테스트용이며 개인 정보나 민감한 내용은 입력하지 마세요. 이 페이지는 대화를 저장하지 않습니다.</p>
-<button id="join">대화 시작</button><p class="error" id="connectError" role="alert"></p>
-</section>
-<section id="chat" class="chat" hidden>
-<div class="top"><div><strong>고토 히토리</strong><small id="status">대화 가능</small></div><div class="actions"><button id="toggle">속마음 숨기기</button><button id="clear">초기화</button><button id="leave">연결 종료</button></div></div>
+<div class="workspace" id="workspace"><aside class="panel portrait" id="portraitPanel"><strong>고토 히토리</strong><img id="portrait" alt="고토 히토리 표정" hidden><p id="portraitNote" class="muted">등록된 표정 이미지를 기다리는 중입니다.</p></aside><section id="chat" class="chat"><div class="top"><div><strong>고토 히토리</strong><small id="status">서버 연결 중...</small></div><div class="actions"><button id="toggle">속마음 숨기기</button><button id="clear">초기화</button><button id="toggleImage">이미지 숨기기</button></div></div>
 <div id="thread" role="log" aria-live="polite"></div>
-<form id="form"><input id="message" maxlength="400" placeholder="고토 히토리에게 말을 걸어보세요" autocomplete="off" required><button id="send">전송</button></form>
+<form id="form"><input id="message" maxlength="400" placeholder="고토 히토리에게 말을 걸어보세요" autocomplete="off" required><button id="send" disabled>전송</button></form>
 <p class="error" id="err" role="alert" hidden></p>
-</section></main>
+</section></div><p class="muted notice">AI 캐릭터와의 가상 대화입니다. 대화는 연결된 AI 서버에서 처리되며 페이지에는 저장되지 않습니다. 개인 정보는 입력하지 마세요.</p></main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
-const pages=location.hostname==="juunuuuuu.github.io";
-$("urlrow").hidden=!pages;
-let endpoint="",token="",history=[],busy=false,showThought=true;
+let endpoint="",history=[],busy=false,showThought=true,showImage=true,portrait="",ready=false;
 const err=(id,s)=>{$(id).textContent=s;$(id).hidden=!s;};
 function node(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
-function append(side,text,thought=""){
- const line=node("div","line "+side,"");line.append(node("span","name",side==="out"?"나":"고토 히토리"),node("div","bubble",text));
+function append(side,text,thought="",image=""){
+ const line=node("div","line "+side,"");if(side==="in"&&image){const img=document.createElement("img");img.className="avatar";img.alt="";img.src=image;img.hidden=!showImage;line.append(img);}line.append(node("span","name",side==="out"?"나":"고토 히토리"),node("div","bubble",text));
  if(thought){const th=node("div","thought","("+thought+")");th.hidden=!showThought;line.append(th);}
  line.append(node("span","time",new Date().toLocaleTimeString("ko-KR",{hour:"numeric",minute:"2-digit"})));
  $("thread").append(line);$("thread").scrollTop=$("thread").scrollHeight;return line;
 }
-$("join").onclick=()=>{
+function setPortrait(value){
+ if(typeof value==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value)){
+  portrait=value;$("portrait").src=value;$("portrait").hidden=false;$("portraitNote").hidden=true;
+ }else if(!portrait){$("portraitNote").textContent="표정 이미지가 제공되지 않았습니다.";}
+}
+async function connect(){
  try{
-  const base=pages?new URL($("url").value.trim()):new URL(location.origin);
-  if(pages&&(base.protocol!=="https:"||base.username||base.password||base.pathname!=="/"||base.search||base.hash))throw Error("HTTPS 서버 주소만 입력하세요.");
-  if(!$("code").value.trim())throw Error("접속 코드를 입력하세요.");
-  endpoint=base.origin+"/api/chat";token=$("code").value.trim();$("code").value="";
-  $("connect").hidden=true;$("chat").hidden=false;err("connectError","");$("message").focus();
- }catch(e){err("connectError",e.message);}
-};
-$("code").addEventListener("keydown",e=>{if(e.key==="Enter")$("join").click();});
+  const res=await fetch("./server.json",{cache:"no-store"});
+  if(!res.ok)throw Error("AI 서버 주소가 아직 설정되지 않았습니다.");
+  const cfg=await res.json();
+  if(!cfg.url)throw Error("AI 서버 주소가 아직 설정되지 않았습니다.");
+  const base=new URL(cfg.url);
+  if(base.protocol!=="https:"||base.username||base.password||base.pathname!=="/"||base.search||base.hash)throw Error("서버 주소 설정 오류");
+  endpoint=base.origin+"/api/chat";
+  const status=await fetch(base.origin+"/api/status",{cache:"no-store",credentials:"omit"});
+  if(!status.ok)throw Error("AI 서버가 오프라인입니다.");
+  const data=await status.json();if(!data.ready||!data.public)throw Error("AI 서버의 공개 모드가 켜져 있지 않습니다.");
+  ready=true;setPortrait(data.portrait);$("status").textContent="대화 가능";$("send").disabled=false;err("err","");$("message").focus();
+ }catch(e){ready=false;$("status").textContent="서버 오프라인";$("send").disabled=true;err("err",e.message||"AI 서버 연결 실패");$("portraitNote").textContent="서버 연결을 기다리는 중입니다.";}
+}
 $("clear").onclick=()=>{if(busy)return;history=[];$("thread").replaceChildren();err("err","");$("message").focus();};
-$("leave").onclick=()=>{if(busy)return;history=[];token="";endpoint="";$("thread").replaceChildren();$("chat").hidden=true;$("connect").hidden=false;};
+$("toggleImage").onclick=()=>{showImage=!showImage;$("portraitPanel").hidden=!showImage;$("workspace").classList.toggle("no-image",!showImage);document.querySelectorAll(".avatar").forEach(e=>e.hidden=!showImage);$("toggleImage").textContent=showImage?"이미지 숨기기":"이미지 표시";};
 $("toggle").onclick=()=>{showThought=!showThought;document.querySelectorAll(".thought").forEach(e=>e.hidden=!showThought);$("toggle").textContent=showThought?"속마음 숨기기":"속마음 표시";};
 $("form").onsubmit=async e=>{
- e.preventDefault();if(busy)return;
+ e.preventDefault();if(busy||!ready)return;
  const msg=$("message").value.trim();if(!msg)return;
- busy=true;$("send").disabled=true;$("clear").disabled=true;$("leave").disabled=true;$("message").value="";err("err","");
+ busy=true;$("send").disabled=true;$("clear").disabled=true;$("message").value="";err("err","");
  const outgoing=append("out",msg);const pending=append("in","메시지 작성 중...");$("status").textContent="메시지 작성 중...";
  try{
-  const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},body:JSON.stringify({message:msg,history:history.slice(-6)}),cache:"no-store",credentials:"omit"});
+  const res=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,history:history.slice(-6)}),cache:"no-store",credentials:"omit"});
   const data=await res.json().catch(()=>({}));
   if(!res.ok)throw Error(typeof data.detail==="string"?data.detail:"서버에 연결하지 못했습니다. ("+res.status+")");
   if(typeof data.speech!=="string"||!data.speech)throw Error("응답 형식 오류");
-  pending.remove();append("in",data.speech,data.thought||"");
+  pending.remove();setPortrait(data.portrait);append("in",data.speech,data.thought||"",portrait);
   history.push({user:msg,speech:data.speech.slice(0,800),thought:(data.thought||"").slice(0,400)});history=history.slice(-6);
  }catch(e){pending.remove();outgoing.remove();if(!$("message").value)$("message").value=msg;err("err",e.message||"연결 오류");}
- finally{busy=false;$("send").disabled=false;$("clear").disabled=false;$("leave").disabled=false;$("status").textContent="대화 가능";$("message").focus();}
+ finally{busy=false;$("send").disabled=false;$("clear").disabled=false;$("status").textContent="대화 가능";$("message").focus();}
 };
+connect();
 </script></body></html>
